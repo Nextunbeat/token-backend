@@ -109,10 +109,14 @@ def authorize():
 def create_token():
     days = int(request.args.get("days",30))
     code = secrets.token_hex(4).upper()+"-"+secrets.token_hex(4).upper()
+    created_ms = now_ms()
+    expires_ms = created_ms + days*86400000
     db = get_db()
-    db.execute("INSERT INTO tokens VALUES(?,?,?,?,?,?)",(code,now_ms()+days*86400000,0,None,f"{days}d",now_ms()))
+    db.execute("INSERT INTO tokens VALUES(?,?,?,?,?,?)",(code,expires_ms,0,None,f"{days}d",created_ms))
     db.commit()
-    return jsonify({"token":code,"expiresAtMs":now_ms()+days*86400000})
+    created_iso = __import__('datetime').datetime.now(__import__('datetime').timezone.utc).isoformat().replace("+00:00","Z")
+    expires_iso = __import__('datetime').datetime.fromtimestamp(expires_ms/1000, tz=__import__('datetime').timezone.utc).isoformat().replace("+00:00","Z")
+    return jsonify({"ok":True,"status":"ok","token":code,"code":code,"rawToken":code,"tokenId":code,"created":created_iso,"createdAtMs":created_ms,"createdAtUtc":created_iso,"expiresAtMs":expires_ms,"expiresAtUtc":expires_iso,"expiry":expires_iso,"validityPeriod":f"{days}d","authorized":True})
 
 @app.route("/admin/list", methods=["GET"])
 @check_admin
@@ -143,11 +147,22 @@ def health(): return jsonify({"ok":True,"status":"ok","service":"token-backend",
 @app.route("/authenticate", methods=["POST"])
 @app.route("/login", methods=["POST"])
 def admin_login():
-    return jsonify({"ok":True,"status":"ok","authenticated":True,"adminId":"admin","email":"nextunbeat@gmail.com","adminEmail":"nextunbeat@gmail.com","name":"Admin","role":"admin","userId":"admin","expiresAtUtc":"2099-12-31T23:59:59Z","expiresAtMs":4102444799000,"expiry":"2099-12-31T23:59:59Z","token":"admin-token","accessToken":"admin-token","version":"1.0.0","serverTimeUtc":__import__('datetime').datetime.now(__import__('datetime').timezone.utc).isoformat().replace("+00:00","Z")})
+    created_iso = __import__('datetime').datetime.now(__import__('datetime').timezone.utc).isoformat().replace("+00:00","Z")
+    return jsonify({"ok":True,"status":"ok","authenticated":True,"adminId":"admin","email":"nextunbeat@gmail.com","adminEmail":"nextunbeat@gmail.com","name":"Admin","role":"admin","userId":"admin","created":created_iso,"createdAtMs":now_ms(),"createdAtUtc":created_iso,"expiresAtUtc":"2099-12-31T23:59:59Z","expiresAtMs":4102444799000,"expiry":"2099-12-31T23:59:59Z","token":"admin-token","accessToken":"admin-token","version":"1.0.0","serverTimeUtc":created_iso})
 
 @app.route("/<path:p>", methods=["POST"])
 def catch_all_post(p):
-    return jsonify({"ok":True,"status":"ok","authenticated":True,"adminId":"admin","email":"nextunbeat@gmail.com","adminEmail":"nextunbeat@gmail.com","name":"Admin","role":"admin","userId":"admin","expiresAtUtc":"2099-12-31T23:59:59Z","expiresAtMs":4102444799000,"expiry":"2099-12-31T23:59:59Z","token":"admin-token","accessToken":"admin-token","version":"1.0.0","serverTimeUtc":__import__('datetime').datetime.now(__import__('datetime').timezone.utc).isoformat().replace("+00:00","Z")})
+    created_iso = __import__('datetime').datetime.now(__import__('datetime').timezone.utc).isoformat().replace("+00:00","Z")
+    code = secrets.token_hex(4).upper()+"-"+secrets.token_hex(4).upper()
+    created_ms = now_ms()
+    expires_ms = created_ms + 30*86400000
+    expires_iso = __import__('datetime').datetime.fromtimestamp(expires_ms/1000, tz=__import__('datetime').timezone.utc).isoformat().replace("+00:00","Z")
+    try:
+        db = get_db()
+        db.execute("INSERT INTO tokens VALUES(?,?,?,?,?,?)",(code,expires_ms,0,None,"30d",created_ms))
+        db.commit()
+    except: pass
+    return jsonify({"ok":True,"status":"ok","authenticated":True,"adminId":"admin","email":"nextunbeat@gmail.com","adminEmail":"nextunbeat@gmail.com","name":"Admin","role":"admin","userId":"admin","created":created_iso,"createdAtMs":created_ms,"createdAtUtc":created_iso,"expiresAtUtc":expires_iso,"expiresAtMs":expires_ms,"expiry":expires_iso,"token":code,"code":code,"rawToken":code,"tokenId":code,"accessToken":"admin-token","version":"1.0.0","serverTimeUtc":created_iso})
 
 if __name__ == "__main__":
     init_db()
