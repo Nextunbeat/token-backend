@@ -143,11 +143,11 @@ def health(): return jsonify({"ok":True,"status":"ok","service":"token-backend",
 @app.route("/authenticate", methods=["POST"])
 @app.route("/login", methods=["POST"])
 def admin_login():
-    return jsonify({"ok":True,"status":"ok","authenticated":True,"adminId":"admin","email":"nextunbeat@gmail.com","adminEmail":"nextunbeat@gmail.com","name":"Admin","role":"admin","userId":"admin","token":"admin-token","accessToken":"admin-token","version":"1.0.0","serverTimeUtc":__import__('datetime').datetime.now(__import__('datetime').timezone.utc).isoformat().replace("+00:00","Z")})
+    return jsonify({"ok":True,"status":"ok","authenticated":True,"adminId":"admin","email":"nextunbeat@gmail.com","adminEmail":"nextunbeat@gmail.com","name":"Admin","role":"admin","userId":"admin","expiresAtUtc":"2099-12-31T23:59:59Z","expiresAtMs":4102444799000,"expiry":"2099-12-31T23:59:59Z","token":"admin-token","accessToken":"admin-token","version":"1.0.0","serverTimeUtc":__import__('datetime').datetime.now(__import__('datetime').timezone.utc).isoformat().replace("+00:00","Z")})
 
 @app.route("/<path:p>", methods=["POST"])
 def catch_all_post(p):
-    return jsonify({"ok":True,"status":"ok","authenticated":True,"adminId":"admin","email":"nextunbeat@gmail.com","adminEmail":"nextunbeat@gmail.com","name":"Admin","role":"admin","userId":"admin","token":"admin-token","accessToken":"admin-token","version":"1.0.0","serverTimeUtc":__import__('datetime').datetime.now(__import__('datetime').timezone.utc).isoformat().replace("+00:00","Z")})
+    return jsonify({"ok":True,"status":"ok","authenticated":True,"adminId":"admin","email":"nextunbeat@gmail.com","adminEmail":"nextunbeat@gmail.com","name":"Admin","role":"admin","userId":"admin","expiresAtUtc":"2099-12-31T23:59:59Z","expiresAtMs":4102444799000,"expiry":"2099-12-31T23:59:59Z","token":"admin-token","accessToken":"admin-token","version":"1.0.0","serverTimeUtc":__import__('datetime').datetime.now(__import__('datetime').timezone.utc).isoformat().replace("+00:00","Z")})
 
 if __name__ == "__main__":
     init_db()
