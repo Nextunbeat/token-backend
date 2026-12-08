@@ -6,6 +6,7 @@ app = Flask(__name__)
 DATA_FILE = os.path.join(os.path.dirname(__file__), "tokens.json")
 ADMIN_KEY = os.environ.get("ADMIN_KEY", "change-this-admin-key-123")
 ACTIVE_HOURS = 12
+VERSION = "1.0.0"
 
 def now_utc():
     return datetime.now(timezone.utc)
@@ -15,7 +16,7 @@ def iso(dt):
 
 def server_time():
     n = now_utc()
-    return {"serverTimeUtc": iso(n), "serverTimeMs": int(n.timestamp()*1000), "serverTime": iso(n)}
+    return {"version": VERSION, "serverTimeUtc": iso(n), "serverTimeMs": int(n.timestamp()*1000), "serverTime": iso(n)}
 
 def load():
     if not os.path.exists(DATA_FILE):
@@ -47,6 +48,7 @@ def make_token_obj(code, db):
         "code": code,
         "rawToken": code,
         "tokenId": code,
+        "version": VERSION,
         "status": rec.get("status", "ACTIVE"),
         "authorized": True,
         "deviceAuthorized": True,
@@ -69,7 +71,7 @@ def created_array(code, db):
 
 @app.route("/health", methods=["GET"])
 def health():
-    resp = {"ok": True, "status": "ok"}
+    resp = {"ok": True, "status": "ok", "version": VERSION}
     resp.update(server_time())
     return jsonify(resp), 200
 
@@ -78,7 +80,7 @@ def login():
     data = request.get_json(force=True, silent=True) or {}
     key = data.get("adminKey") or data.get("key") or data.get("password") or data.get("adminPassword") or ""
     if key != ADMIN_KEY:
-        return jsonify({"error": "invalid admin key", **server_time()}), 401
+        return jsonify({"error": "invalid admin key", "version": VERSION, **server_time()}), 401
     now = now_utc()
     exp = now + timedelta(hours=ACTIVE_HOURS)
     created_iso = iso(now)
@@ -87,6 +89,7 @@ def login():
     expires_ms = int(exp.timestamp()*1000)
     resp = {
         "status": "ACTIVE",
+        "version": VERSION,
         "authorized": True,
         "deviceAuthorized": True,
         "adminKey": ADMIN_KEY,
@@ -138,6 +141,7 @@ def create_token():
             "code": code,
             "rawToken": code,
             "tokenId": code,
+            "version": VERSION,
             "status": "ACTIVE",
             "authorized": True,
             "deviceAuthorized": True,
@@ -157,6 +161,7 @@ def create_token():
     first = created[0] if created else {}
     resp = {
         "status": "ACTIVE",
+        "version": VERSION,
         "authorized": True,
         "deviceAuthorized": True,
         "token": first.get("token", ""),
@@ -184,10 +189,10 @@ def revoke(code):
     if code in db:
         db[code]["status"] = "REVOKED"
         save(db)
-        resp = {"status": "REVOKED", "token": code}
+        resp = {"status": "REVOKED", "token": code, "version": VERSION}
         resp.update(server_time())
         return jsonify(resp), 200
-    return jsonify({"error": "not found", **server_time()}), 404
+    return jsonify({"error": "not found", "version": VERSION, **server_time()}), 404
 
 @app.route("/v1/tokens/validate", methods=["POST"])
 @app.route("/v1/tokens/activate", methods=["POST"])
@@ -200,20 +205,21 @@ def validate():
     db = load()
     rec = db.get(token)
     if not rec:
-        return jsonify({"errorCode": "INVALID_TOKEN", "errorMessage": "Invalid token", "code": "INVALID_TOKEN", "authorized": False, **server_time()}), 400
+        return jsonify({"errorCode": "INVALID_TOKEN", "errorMessage": "Invalid token", "code": "INVALID_TOKEN", "authorized": False, "version": VERSION, **server_time()}), 400
     if rec.get("status") == "REVOKED":
-        return jsonify({"errorCode": "REVOKED", "errorMessage": "Token revoked", "code": "REVOKED", "authorized": False, **server_time()}), 400
+        return jsonify({"errorCode": "REVOKED", "errorMessage": "Token revoked", "code": "REVOKED", "authorized": False, "version": VERSION, **server_time()}), 400
     exp_ms = rec.get("expiresAtMs", 0)
     if exp_ms and int(time.time()*1000) > exp_ms:
-        return jsonify({"errorCode": "EXPIRED", "errorMessage": "Token expired", "code": "EXPIRED", "authorized": False, **server_time()}), 400
+        return jsonify({"errorCode": "EXPIRED", "errorMessage": "Token expired", "code": "EXPIRED", "authorized": False, "version": VERSION, **server_time()}), 400
     if rec.get("installationId") and install and rec["installationId"] != install:
-        return jsonify({"errorCode": "ALREADY_ACTIVATED", "errorMessage": "Token already activated on another device", "code": "ALREADY_ACTIVATED", "authorized": False, **server_time()}), 400
+        return jsonify({"errorCode": "ALREADY_ACTIVATED", "errorMessage": "Token already activated on another device", "code": "ALREADY_ACTIVATED", "authorized": False, "version": VERSION, **server_time()}), 400
     if install and not rec.get("installationId"):
         rec["installationId"] = install
         db[token] = rec
         save(db)
     obj = make_token_obj(token, db)
     obj["created"] = created_array(token, db)
+    obj["version"] = VERSION
     return jsonify(obj), 200
 
 @app.route("/", methods=["GET"])
@@ -223,7 +229,7 @@ def list_tokens():
     out = []
     for code in db.keys():
         out.append(make_token_obj(code, db))
-    resp = {"tokens": out, "created": out, "count": len(out)}
+    resp = {"tokens": out, "created": out, "count": len(out), "version": VERSION}
     resp.update(server_time())
     return jsonify(resp), 200
 
@@ -249,12 +255,13 @@ def catch_all_post(path):
         "sessionId": secrets.token_hex(16)
     }
     save(db)
-    inner = {"token": code, "code": code, "rawToken": code, "tokenId": code, "created": created_iso, "createdAtUtc": created_iso, "createdAtMs": created_ms, "expiresAtUtc": expires_iso, "expiresAtMs": expires_ms, "expiresAt": expires_iso, **server_time()}
+    inner = {"token": code, "code": code, "rawToken": code, "tokenId": code, "version": VERSION, "created": created_iso, "createdAtUtc": created_iso, "createdAtMs": created_ms, "expiresAtUtc": expires_iso, "expiresAtMs": expires_ms, "expiresAt": expires_iso, **server_time()}
     obj = {
         "token": code,
         "code": code,
         "rawToken": code,
         "tokenId": code,
+        "version": VERSION,
         "status": "ACTIVE",
         "authorized": True,
         "deviceAuthorized": True,
@@ -275,7 +282,7 @@ def catch_all_post(path):
 
 @app.errorhandler(405)
 def handle_405(e):
-    resp = {"ok": True, "status": "ok"}
+    resp = {"ok": True, "status": "ok", "version": VERSION}
     resp.update(server_time())
     return jsonify(resp), 200
 
