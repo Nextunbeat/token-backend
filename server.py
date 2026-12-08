@@ -172,10 +172,11 @@ def revoke(code):
     return jsonify({"ok":True})
 
 @app.route("/")
-def home(): return jsonify({"ok":True, "service":"token-backend"})
-
 @app.route("/health")
-def health(): return jsonify({"ok":True})
+@app.route("/api/health")
+@app.route("/backend/server.js")
+@app.route("/v1/health")
+def health(): return jsonify({"ok":True, "service":"token-backend"})
 
 if __name__ == "__main__":
     init_db()
