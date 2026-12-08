@@ -176,7 +176,7 @@ def revoke(code):
 @app.route("/api/health")
 @app.route("/backend/server.js")
 @app.route("/v1/health")
-def health(): return jsonify({"ok":True, "status":"ok", "service":"token-backend"})
+def health(): return jsonify({"ok":True, "status":"ok", "service":"token-backend", "serverTimeUtc": __import__('datetime').datetime.now(__import__('datetime').timezone.utc).isoformat().replace("+00:00","Z")})
 
 if __name__ == "__main__":
     init_db()
