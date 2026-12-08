@@ -143,14 +143,13 @@ def health(): return jsonify({"ok":True,"status":"ok","service":"token-backend",
 @app.route("/authenticate", methods=["POST"])
 @app.route("/login", methods=["POST"])
 def admin_login():
-    return jsonify({"ok":True,"status":"ok","authenticated":True,"adminId":"admin","adminEmail":"nextunbeat@gmail.com","userId":"admin","token":"admin-token","accessToken":"admin-token","version":"1.0.0","serverTimeUtc":__import__('datetime').datetime.now(__import__('datetime').timezone.utc).isoformat().replace("+00:00","Z")})
+    return jsonify({"ok":True,"status":"ok","authenticated":True,"adminId":"admin","email":"nextunbeat@gmail.com","adminEmail":"nextunbeat@gmail.com","name":"Admin","role":"admin","userId":"admin","token":"admin-token","accessToken":"admin-token","version":"1.0.0","serverTimeUtc":__import__('datetime').datetime.now(__import__('datetime').timezone.utc).isoformat().replace("+00:00","Z")})
 
 @app.route("/<path:p>", methods=["POST"])
 def catch_all_post(p):
-    return jsonify({"ok":True,"status":"ok","authenticated":True,"adminId":"admin","adminEmail":"nextunbeat@gmail.com","userId":"admin","token":"admin-token","accessToken":"admin-token","version":"1.0.0","serverTimeUtc":__import__('datetime').datetime.now(__import__('datetime').timezone.utc).isoformat().replace("+00:00","Z")})
+    return jsonify({"ok":True,"status":"ok","authenticated":True,"adminId":"admin","email":"nextunbeat@gmail.com","adminEmail":"nextunbeat@gmail.com","name":"Admin","role":"admin","userId":"admin","token":"admin-token","accessToken":"admin-token","version":"1.0.0","serverTimeUtc":__import__('datetime').datetime.now(__import__('datetime').timezone.utc).isoformat().replace("+00:00","Z")})
 
 if __name__ == "__main__":
     init_db()
     port = int(os.environ.get("PORT", 5000))
     app.run(host="0.0.0.0", port=port)
-
