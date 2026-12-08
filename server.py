@@ -171,6 +171,9 @@ def revoke(code):
     db = get_db(); db.execute("UPDATE tokens SET revoked=1 WHERE code=?",(code.upper(),)); db.commit()
     return jsonify({"ok":True})
 
+@app.route("/")
+def home(): return jsonify({"ok":True, "service":"token-backend"})
+
 @app.route("/health")
 def health(): return jsonify({"ok":True})
 
