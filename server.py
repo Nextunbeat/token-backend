@@ -48,10 +48,14 @@ def token_mask(code):
         return c[:2] + "**-**" + c[-2:]
     return "****-****"
 
-def token_obj(code, created_iso, expires_iso, created_ms, expires_ms, session_id):
+def validity_code(hours):
+    return f"{int(hours)}H"
+
+def token_obj(code, created_iso, expires_iso, created_ms, expires_ms, session_id, hours=12, customer_ref=""):
     h = token_hash(code)
     m = token_mask(code)
-    return {"id": code, "value": code, "code": code, "rawToken": code, "tokenId": code, "token": code, "tokenHash": h, "hash": h, "rawTokenHash": h, "hashedToken": h, "tokenMask": m, "maskedToken": m, "mask": m, "displayToken": m, "created": created_iso, "createdAtUtc": created_iso, "createdAtMs": created_ms, "expiresAtUtc": expires_iso, "expiresAtMs": expires_ms, "expiresAt": expires_iso, "sessionId": session_id, **server_time()}
+    vc = validity_code(hours)
+    return {"id": code, "value": code, "code": code, "rawToken": code, "tokenId": code, "token": code, "tokenHash": h, "hash": h, "rawTokenHash": h, "hashedToken": h, "tokenMask": m, "maskedToken": m, "mask": m, "displayToken": m, "validityCode": vc, "validity": vc, "durationCode": vc, "durationHours": int(hours), "validityHours": int(hours), "customerReference": customer_ref or "", "customerId": customer_ref or "", "created": created_iso, "createdAtUtc": created_iso, "createdAtMs": created_ms, "expiresAtUtc": expires_iso, "expiresAtMs": expires_ms, "expiresAt": expires_iso, "sessionId": session_id, **server_time()}
 
 def make_token_obj(code, db):
     rec = db.get(code, {})
@@ -59,6 +63,7 @@ def make_token_obj(code, db):
     expires_iso = rec.get("expiresAtUtc", iso(now_utc() + timedelta(hours=ACTIVE_HOURS)))
     created_ms = rec.get("createdAtMs", int(time.time()*1000))
     expires_ms = rec.get("expiresAtMs", int((now_utc() + timedelta(hours=ACTIVE_HOURS)).timestamp()*1000))
+    hours = rec.get("hours", ACTIVE_HOURS)
     obj = {
         "id": code,
         "token": code,
@@ -67,6 +72,7 @@ def make_token_obj(code, db):
         "tokenId": code,
         "tokenHash": token_hash(code),
         "tokenMask": token_mask(code),
+        "validityCode": validity_code(hours),
         "adminId": ADMIN_ID,
         "email": ADMIN_EMAIL,
         "version": VERSION,
@@ -144,7 +150,15 @@ def create_token():
     data = request.get_json(force=True, silent=True) or {}
     count = int(data.get("count", data.get("quantity", 1)) or 1)
     count = max(1, min(count, 25))
-    hours = int(data.get("hours", data.get("durationHours", ACTIVE_HOURS)) or ACTIVE_HOURS)
+    hours = int(data.get("hours", data.get("durationHours", data.get("validityHours", ACTIVE_HOURS))) or ACTIVE_HOURS)
+    customer_ref = data.get("customerReference") or data.get("customerId") or data.get("reference") or ""
+    vc = data.get("validityCode") or validity_code(hours)
+    # Try parse hours from validityCode like 1H, 12H
+    if isinstance(vc, str) and vc.endswith("H"):
+        try:
+            hours = int(vc[:-1])
+        except:
+            pass
     created = []
     plain = []
     now = now_utc()
@@ -165,17 +179,21 @@ def create_token():
             "expiresAtUtc": expires_iso,
             "expiresAtMs": expires_ms,
             "installationId": "",
-            "sessionId": session_id
+            "sessionId": session_id,
+            "hours": hours,
+            "validityCode": validity_code(hours),
+            "customerReference": customer_ref
         }
         plain.append(code)
         created.append({
             "id": code,
-            "token": token_obj(code, created_iso, expires_iso, created_ms, expires_ms, session_id),
+            "token": token_obj(code, created_iso, expires_iso, created_ms, expires_ms, session_id, hours, customer_ref),
             "code": code,
             "rawToken": code,
             "tokenId": code,
             "tokenHash": token_hash(code),
             "tokenMask": token_mask(code),
+            "validityCode": validity_code(hours),
             "adminId": ADMIN_ID,
             "email": ADMIN_EMAIL,
             "version": VERSION,
@@ -210,6 +228,7 @@ def create_token():
         "tokenId": first_code,
         "tokenHash": token_hash(first_code) if first_code else "",
         "tokenMask": token_mask(first_code) if first_code else "",
+        "validityCode": validity_code(hours),
         "created": created,
         "tokens": created,
         "createdAtUtc": created_iso,
@@ -231,7 +250,7 @@ def revoke(code):
     if code in db:
         db[code]["status"] = "REVOKED"
         save(db)
-        resp = {"id": code, "status": "REVOKED", "token": code, "tokenHash": token_hash(code), "tokenMask": token_mask(code), "version": VERSION, "adminId": ADMIN_ID, "email": ADMIN_EMAIL}
+        resp = {"id": code, "status": "REVOKED", "token": code, "tokenHash": token_hash(code), "tokenMask": token_mask(code), "validityCode": validity_code(db[code].get("hours", ACTIVE_HOURS)), "version": VERSION, "adminId": ADMIN_ID, "email": ADMIN_EMAIL}
         resp.update(server_time())
         return jsonify(resp), 200
     return jsonify({"error": "not found", "version": VERSION, "adminId": ADMIN_ID, "email": ADMIN_EMAIL, **server_time()}), 404
@@ -297,13 +316,15 @@ def catch_all_post(path):
         "expiresAtUtc": expires_iso,
         "expiresAtMs": expires_ms,
         "installationId": "",
-        "sessionId": session_id
+        "sessionId": session_id,
+        "hours": ACTIVE_HOURS,
+        "validityCode": validity_code(ACTIVE_HOURS)
     }
     save(db)
     inner = {
         "id": code,
-        "token": token_obj(code, created_iso, expires_iso, created_ms, expires_ms, session_id),
-        "code": code, "rawToken": code, "tokenId": code, "tokenHash": token_hash(code), "tokenMask": token_mask(code), "adminId": ADMIN_ID, "email": ADMIN_EMAIL, "version": VERSION,
+        "token": token_obj(code, created_iso, expires_iso, created_ms, expires_ms, session_id, ACTIVE_HOURS),
+        "code": code, "rawToken": code, "tokenId": code, "tokenHash": token_hash(code), "tokenMask": token_mask(code), "validityCode": validity_code(ACTIVE_HOURS), "adminId": ADMIN_ID, "email": ADMIN_EMAIL, "version": VERSION,
         "created": created_iso, "createdAtUtc": created_iso, "createdAtMs": created_ms, "expiresAtUtc": expires_iso, "expiresAtMs": expires_ms, "expiresAt": expires_iso,
         **server_time()
     }
@@ -315,6 +336,7 @@ def catch_all_post(path):
         "tokenId": code,
         "tokenHash": token_hash(code),
         "tokenMask": token_mask(code),
+        "validityCode": validity_code(ACTIVE_HOURS),
         "adminId": ADMIN_ID,
         "email": ADMIN_EMAIL,
         "version": VERSION,
