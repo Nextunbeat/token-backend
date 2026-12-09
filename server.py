@@ -40,7 +40,7 @@ def gen_code():
     return f"{a}-{b}"
 
 def token_obj(code, created_iso, expires_iso, created_ms, expires_ms, session_id):
-    return {"value": code, "code": code, "rawToken": code, "tokenId": code, "token": code, "created": created_iso, "createdAtUtc": created_iso, "createdAtMs": created_ms, "expiresAtUtc": expires_iso, "expiresAtMs": expires_ms, "expiresAt": expires_iso, "sessionId": session_id, **server_time()}
+    return {"id": code, "value": code, "code": code, "rawToken": code, "tokenId": code, "token": code, "created": created_iso, "createdAtUtc": created_iso, "createdAtMs": created_ms, "expiresAtUtc": expires_iso, "expiresAtMs": expires_ms, "expiresAt": expires_iso, "sessionId": session_id, **server_time()}
 
 def make_token_obj(code, db):
     rec = db.get(code, {})
@@ -49,6 +49,7 @@ def make_token_obj(code, db):
     created_ms = rec.get("createdAtMs", int(time.time()*1000))
     expires_ms = rec.get("expiresAtMs", int((now_utc() + timedelta(hours=ACTIVE_HOURS)).timestamp()*1000))
     obj = {
+        "id": code,
         "token": code,
         "code": code,
         "rawToken": code,
@@ -99,6 +100,7 @@ def login():
     created_ms = int(now.timestamp()*1000)
     expires_ms = int(exp.timestamp()*1000)
     resp = {
+        "id": ADMIN_ID,
         "status": "ACTIVE",
         "version": VERSION,
         "adminId": ADMIN_ID,
@@ -154,6 +156,7 @@ def create_token():
         }
         plain.append(code)
         created.append({
+            "id": code,
             "token": token_obj(code, created_iso, expires_iso, created_ms, expires_ms, session_id),
             "code": code,
             "rawToken": code,
@@ -179,6 +182,7 @@ def create_token():
     save(db)
     first_code = plain[0] if plain else ""
     resp = {
+        "id": first_code,
         "status": "ACTIVE",
         "version": VERSION,
         "adminId": ADMIN_ID,
@@ -210,7 +214,7 @@ def revoke(code):
     if code in db:
         db[code]["status"] = "REVOKED"
         save(db)
-        resp = {"status": "REVOKED", "token": code, "version": VERSION, "adminId": ADMIN_ID, "email": ADMIN_EMAIL}
+        resp = {"id": code, "status": "REVOKED", "token": code, "version": VERSION, "adminId": ADMIN_ID, "email": ADMIN_EMAIL}
         resp.update(server_time())
         return jsonify(resp), 200
     return jsonify({"error": "not found", "version": VERSION, "adminId": ADMIN_ID, "email": ADMIN_EMAIL, **server_time()}), 404
@@ -280,12 +284,14 @@ def catch_all_post(path):
     }
     save(db)
     inner = {
+        "id": code,
         "token": token_obj(code, created_iso, expires_iso, created_ms, expires_ms, session_id),
         "code": code, "rawToken": code, "tokenId": code, "adminId": ADMIN_ID, "email": ADMIN_EMAIL, "version": VERSION,
         "created": created_iso, "createdAtUtc": created_iso, "createdAtMs": created_ms, "expiresAtUtc": expires_iso, "expiresAtMs": expires_ms, "expiresAt": expires_iso,
         **server_time()
     }
     obj = {
+        "id": code,
         "token": code,
         "code": code,
         "rawToken": code,
