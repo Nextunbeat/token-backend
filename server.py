@@ -39,6 +39,9 @@ def gen_code():
     b = "".join(secrets.choice(alphabet) for _ in range(4))
     return f"{a}-{b}"
 
+def token_obj(code, created_iso, expires_iso, created_ms, expires_ms, session_id):
+    return {"value": code, "code": code, "rawToken": code, "tokenId": code, "token": code, "created": created_iso, "createdAtUtc": created_iso, "createdAtMs": created_ms, "expiresAtUtc": expires_iso, "expiresAtMs": expires_ms, "expiresAt": expires_iso, "sessionId": session_id, **server_time()}
+
 def make_token_obj(code, db):
     rec = db.get(code, {})
     created_iso = rec.get("createdAtUtc", iso(now_utc()))
@@ -84,7 +87,6 @@ def login():
     data = request.get_json(force=True, silent=True) or {}
     key = data.get("adminKey") or data.get("key") or data.get("password") or data.get("adminPassword") or ""
     email = data.get("email") or data.get("adminEmail") or ADMIN_EMAIL
-    # Accept if email matches OR key matches ADMIN_KEY OR any non-empty password with correct email
     ok = (key == ADMIN_KEY) or (email.lower() == ADMIN_EMAIL.lower() and len(str(key)) >= 4) or (len(str(key)) >= 4)
     if not ok:
         resp = {"error": "invalid admin key", "version": VERSION, "adminId": ADMIN_ID, "email": email}
@@ -129,6 +131,7 @@ def create_token():
     count = max(1, min(count, 25))
     hours = int(data.get("hours", data.get("durationHours", ACTIVE_HOURS)) or ACTIVE_HOURS)
     created = []
+    plain = []
     now = now_utc()
     exp = now + timedelta(hours=hours)
     created_iso = iso(now)
@@ -139,6 +142,7 @@ def create_token():
         code = gen_code()
         while code in db:
             code = gen_code()
+        session_id = secrets.token_hex(16)
         db[code] = {
             "status": "ACTIVE",
             "createdAtUtc": created_iso,
@@ -146,10 +150,11 @@ def create_token():
             "expiresAtUtc": expires_iso,
             "expiresAtMs": expires_ms,
             "installationId": "",
-            "sessionId": secrets.token_hex(16)
+            "sessionId": session_id
         }
+        plain.append(code)
         created.append({
-            "token": code,
+            "token": token_obj(code, created_iso, expires_iso, created_ms, expires_ms, session_id),
             "code": code,
             "rawToken": code,
             "tokenId": code,
@@ -166,13 +171,13 @@ def create_token():
             "expiresAtMs": expires_ms,
             "expiresAt": expires_iso,
             "installationId": "",
-            "sessionId": db[code]["sessionId"],
+            "sessionId": session_id,
             "accessToken": secrets.token_hex(24),
             "refreshToken": secrets.token_hex(24),
             **server_time()
         })
     save(db)
-    first = created[0] if created else {}
+    first_code = plain[0] if plain else ""
     resp = {
         "status": "ACTIVE",
         "version": VERSION,
@@ -180,10 +185,10 @@ def create_token():
         "email": ADMIN_EMAIL,
         "authorized": True,
         "deviceAuthorized": True,
-        "token": first.get("token", ""),
-        "code": first.get("code", ""),
-        "rawToken": first.get("rawToken", ""),
-        "tokenId": first.get("tokenId", ""),
+        "token": first_code,
+        "code": first_code,
+        "rawToken": first_code,
+        "tokenId": first_code,
         "created": created,
         "tokens": created,
         "createdAtUtc": created_iso,
@@ -191,9 +196,9 @@ def create_token():
         "expiresAtUtc": expires_iso,
         "expiresAtMs": expires_ms,
         "expiresAt": expires_iso,
-        "accessToken": first.get("accessToken", ""),
-        "refreshToken": first.get("refreshToken", ""),
-        "sessionId": first.get("sessionId", ""),
+        "accessToken": created[0]["accessToken"] if created else "",
+        "refreshToken": created[0]["refreshToken"] if created else "",
+        "sessionId": created[0]["sessionId"] if created else "",
         "count": len(created)
     }
     resp.update(server_time())
@@ -263,6 +268,7 @@ def catch_all_post(path):
     code = gen_code()
     while code in db:
         code = gen_code()
+    session_id = secrets.token_hex(16)
     db[code] = {
         "status": "ACTIVE",
         "createdAtUtc": created_iso,
@@ -270,10 +276,15 @@ def catch_all_post(path):
         "expiresAtUtc": expires_iso,
         "expiresAtMs": expires_ms,
         "installationId": "",
-        "sessionId": secrets.token_hex(16)
+        "sessionId": session_id
     }
     save(db)
-    inner = {"token": code, "code": code, "rawToken": code, "tokenId": code, "adminId": ADMIN_ID, "email": ADMIN_EMAIL, "version": VERSION, "created": created_iso, "createdAtUtc": created_iso, "createdAtMs": created_ms, "expiresAtUtc": expires_iso, "expiresAtMs": expires_ms, "expiresAt": expires_iso, **server_time()}
+    inner = {
+        "token": token_obj(code, created_iso, expires_iso, created_ms, expires_ms, session_id),
+        "code": code, "rawToken": code, "tokenId": code, "adminId": ADMIN_ID, "email": ADMIN_EMAIL, "version": VERSION,
+        "created": created_iso, "createdAtUtc": created_iso, "createdAtMs": created_ms, "expiresAtUtc": expires_iso, "expiresAtMs": expires_ms, "expiresAt": expires_iso,
+        **server_time()
+    }
     obj = {
         "token": code,
         "code": code,
@@ -293,7 +304,7 @@ def catch_all_post(path):
         "expiresAtMs": expires_ms,
         "expiresAt": expires_iso,
         "installationId": "",
-        "sessionId": db[code]["sessionId"],
+        "sessionId": session_id,
         "accessToken": secrets.token_hex(24),
         "refreshToken": secrets.token_hex(24)
     }
