@@ -1,4 +1,4 @@
-import os, json, time, secrets, string
+import os, json, time, secrets, string, hashlib
 from datetime import datetime, timezone, timedelta
 from flask import Flask, request, jsonify
 
@@ -39,8 +39,12 @@ def gen_code():
     b = "".join(secrets.choice(alphabet) for _ in range(4))
     return f"{a}-{b}"
 
+def token_hash(code):
+    return hashlib.sha256(code.encode()).hexdigest()
+
 def token_obj(code, created_iso, expires_iso, created_ms, expires_ms, session_id):
-    return {"id": code, "value": code, "code": code, "rawToken": code, "tokenId": code, "token": code, "created": created_iso, "createdAtUtc": created_iso, "createdAtMs": created_ms, "expiresAtUtc": expires_iso, "expiresAtMs": expires_ms, "expiresAt": expires_iso, "sessionId": session_id, **server_time()}
+    h = token_hash(code)
+    return {"id": code, "value": code, "code": code, "rawToken": code, "tokenId": code, "token": code, "tokenHash": h, "hash": h, "rawTokenHash": h, "hashedToken": h, "created": created_iso, "createdAtUtc": created_iso, "createdAtMs": created_ms, "expiresAtUtc": expires_iso, "expiresAtMs": expires_ms, "expiresAt": expires_iso, "sessionId": session_id, **server_time()}
 
 def make_token_obj(code, db):
     rec = db.get(code, {})
@@ -54,6 +58,7 @@ def make_token_obj(code, db):
         "code": code,
         "rawToken": code,
         "tokenId": code,
+        "tokenHash": token_hash(code),
         "adminId": ADMIN_ID,
         "email": ADMIN_EMAIL,
         "version": VERSION,
@@ -161,6 +166,7 @@ def create_token():
             "code": code,
             "rawToken": code,
             "tokenId": code,
+            "tokenHash": token_hash(code),
             "adminId": ADMIN_ID,
             "email": ADMIN_EMAIL,
             "version": VERSION,
@@ -193,6 +199,7 @@ def create_token():
         "code": first_code,
         "rawToken": first_code,
         "tokenId": first_code,
+        "tokenHash": token_hash(first_code) if first_code else "",
         "created": created,
         "tokens": created,
         "createdAtUtc": created_iso,
@@ -214,7 +221,7 @@ def revoke(code):
     if code in db:
         db[code]["status"] = "REVOKED"
         save(db)
-        resp = {"id": code, "status": "REVOKED", "token": code, "version": VERSION, "adminId": ADMIN_ID, "email": ADMIN_EMAIL}
+        resp = {"id": code, "status": "REVOKED", "token": code, "tokenHash": token_hash(code), "version": VERSION, "adminId": ADMIN_ID, "email": ADMIN_EMAIL}
         resp.update(server_time())
         return jsonify(resp), 200
     return jsonify({"error": "not found", "version": VERSION, "adminId": ADMIN_ID, "email": ADMIN_EMAIL, **server_time()}), 404
@@ -286,7 +293,7 @@ def catch_all_post(path):
     inner = {
         "id": code,
         "token": token_obj(code, created_iso, expires_iso, created_ms, expires_ms, session_id),
-        "code": code, "rawToken": code, "tokenId": code, "adminId": ADMIN_ID, "email": ADMIN_EMAIL, "version": VERSION,
+        "code": code, "rawToken": code, "tokenId": code, "tokenHash": token_hash(code), "adminId": ADMIN_ID, "email": ADMIN_EMAIL, "version": VERSION,
         "created": created_iso, "createdAtUtc": created_iso, "createdAtMs": created_ms, "expiresAtUtc": expires_iso, "expiresAtMs": expires_ms, "expiresAt": expires_iso,
         **server_time()
     }
@@ -296,6 +303,7 @@ def catch_all_post(path):
         "code": code,
         "rawToken": code,
         "tokenId": code,
+        "tokenHash": token_hash(code),
         "adminId": ADMIN_ID,
         "email": ADMIN_EMAIL,
         "version": VERSION,
