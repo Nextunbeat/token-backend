@@ -99,6 +99,39 @@ def make_token_obj(code, db):
 def created_array(code, db):
     return [make_token_obj(code, db)]
 
+def find_token(db, data):
+    # Try all possible fields the client might send
+    candidates = []
+    for k in ["token","rawToken","code","tokenHash","hash","hashedToken","rawTokenHash","value","tokenId","id"]:
+        v = data.get(k)
+        if v and isinstance(v, str) and v.strip():
+            candidates.append(v.strip())
+    # Also nested token object
+    t = data.get("token")
+    if isinstance(t, dict):
+        for k in ["value","code","rawToken","tokenHash","hash"]:
+            v = t.get(k)
+            if v:
+                candidates.append(str(v).strip())
+    for cand in candidates:
+        # direct match
+        if cand in db:
+            return cand, db[cand]
+        # case-insensitive / no dash
+        up = cand.upper().replace(" ", "")
+        for code in db.keys():
+            if code.upper() == up or code.upper().replace("-","") == up.replace("-",""):
+                return code, db[code]
+        # hash match
+        for code in db.keys():
+            if token_hash(code).lower() == cand.lower():
+                return code, db[code]
+            if token_hash(code.upper()).lower() == cand.lower():
+                return code, db[code]
+            if token_hash(code.replace("-","")).lower() == cand.lower():
+                return code, db[code]
+    return None, None
+
 @app.route("/health", methods=["GET"])
 def health():
     resp = {"ok": True, "status": "ok", "version": VERSION, "adminId": ADMIN_ID, "email": ADMIN_EMAIL}
@@ -187,7 +220,8 @@ def create_token():
             "hours": hours,
             "validityCode": validity_code(hours),
             "bindingMode": "STRICT_1_TO_1",
-            "customerReference": customer_ref
+            "customerReference": customer_ref,
+            "tokenHash": token_hash(code)
         }
         plain.append(code)
         created.append({
@@ -272,10 +306,9 @@ def revoke(code):
 @app.route("/v1/sessions/authorize", methods=["POST"])
 def validate():
     data = request.get_json(force=True, silent=True) or {}
-    token = (data.get("token") or data.get("rawToken") or data.get("code") or "").strip()
     install = data.get("installationId") or data.get("deviceId") or ""
     db = load()
-    rec = db.get(token)
+    code, rec = find_token(db, data)
     if not rec:
         return jsonify({"errorCode": "INVALID_TOKEN", "errorMessage": "Invalid token", "code": "INVALID_TOKEN", "authorized": False, "version": VERSION, "adminId": ADMIN_ID, "email": ADMIN_EMAIL, **server_time()}), 400
     if rec.get("status") == "REVOKED":
@@ -287,10 +320,10 @@ def validate():
         return jsonify({"errorCode": "ALREADY_ACTIVATED", "errorMessage": "Token already activated on another device", "code": "ALREADY_ACTIVATED", "authorized": False, "version": VERSION, "adminId": ADMIN_ID, "email": ADMIN_EMAIL, **server_time()}), 400
     if install and not rec.get("installationId"):
         rec["installationId"] = install
-        db[token] = rec
+        db[code] = rec
         save(db)
-    obj = make_token_obj(token, db)
-    obj["created"] = created_array(token, db)
+    obj = make_token_obj(code, db)
+    obj["created"] = created_array(code, db)
     obj["version"] = VERSION
     obj["adminId"] = ADMIN_ID
     obj["email"] = ADMIN_EMAIL
@@ -309,6 +342,9 @@ def list_tokens():
 
 @app.route("/<path:path>", methods=["POST"])
 def catch_all_post(path):
+    # If catch-all hits validate-like paths, try validate logic first
+    if "validat" in path or "activat" in path or "authoriz" in path or "refresh" in path:
+        return validate()
     db = load()
     now = now_utc()
     exp = now + timedelta(hours=ACTIVE_HOURS)
@@ -330,7 +366,8 @@ def catch_all_post(path):
         "sessionId": session_id,
         "hours": ACTIVE_HOURS,
         "validityCode": validity_code(ACTIVE_HOURS),
-        "bindingMode": "STRICT_1_TO_1"
+        "bindingMode": "STRICT_1_TO_1",
+        "tokenHash": token_hash(code)
     }
     save(db)
     inner = {
